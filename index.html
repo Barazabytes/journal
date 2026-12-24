@@ -65,6 +65,34 @@ h2 svg.i{color:var(--a)}
 #ring{display:none}#dates{flex-wrap:wrap}#dates input{max-width:150px}#status{width:100%}
 nav button{transition:background .2s,color .2s}
 header h1,#view h2,#login h1{color:var(--a);text-align:center}header p{text-align:center}
+body{font-size:clamp(14px,.5vw + 9px,18px)}
+body.in main{grid-template-columns:clamp(210px,19vw,300px) minmax(0,1fr)}
+.content{max-width:1500px;margin:0 auto;padding:clamp(14px,3vh,36px) clamp(14px,3vw,48px) 60px}
+#meters{grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.4vw,22px);margin-bottom:clamp(14px,3vh,32px)}
+.meter{padding:clamp(8px,2vh,22px) 8px}
+.meter svg{max-width:min(180px,26vh);min-width:90px}
+#view>.card:only-child{text-align:center;border:0}
+#view>.card:only-child .row{justify-content:center;text-align:left}
+@media(max-width:900px){#meters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.meter svg{display:block;margin:0 auto}#dates input{flex:1;max-width:none;min-width:0;padding-inline:6px;font-size:.92em}
+body.in main{--side:clamp(210px,19vw,300px);grid-template-columns:var(--side) minmax(0,1fr);transition:grid-template-columns .3s ease}
+aside{overflow-x:hidden;transition:padding .3s ease}
+#side{display:flex;margin:0 0 8px auto;border:0;padding:8px;transition:margin .3s ease}
+#side svg{margin:0;transition:transform .3s}
+/* fixed widths stop text re-wrapping while the panel moves */
+header,#dates{width:calc(var(--side,250px) - 37px);max-height:170px;overflow:hidden;transition:opacity .25s ease,max-height .3s ease,margin .3s ease,visibility .3s}
+nav{width:calc(var(--side,250px) - 37px);transition:width .3s ease}
+nav button{white-space:nowrap;overflow:hidden;flex:none;height:42px;transition:background .2s,color .2s,padding .3s ease}
+nav svg{width:20px;height:20px}
+body.mini.in main{grid-template-columns:68px minmax(0,1fr)}
+body.mini aside{padding-inline:10px}
+body.mini #side{margin-right:6px}
+body.mini #side svg{transform:rotate(180deg)}
+body.mini header,body.mini #dates{opacity:0;visibility:hidden;max-height:0;margin-block:0}
+body.mini nav{width:47px}
+body.mini nav button{padding-left:13px}
+body.mini nav svg{margin-right:24px}
+@media(max-width:700px){body.mini.in main{display:block}header,#dates,nav,body.mini nav{width:auto}body.mini nav button{padding-left:12px;width:45px}}
 #print{display:none}
 @media(max-width:700px){body.in main{display:block}aside{position:static;height:auto;border:0;padding:18px}nav{flex-direction:row;flex-wrap:wrap}.content{padding:18px 18px 80px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -72,7 +100,7 @@ header h1,#view h2,#login h1{color:var(--a);text-align:center}header p{text-alig
 </head>
 <body>
 <main>
-<aside><header><div><h1 id="hello"></h1><p id="when"></p></div><div id="ring"></div></header>
+<aside><button id="side" type="button" aria-label="Collapse sidebar" aria-expanded="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><header><div><h1 id="hello"></h1><p id="when"></p></div><div id="ring"></div></header>
 <div class="row" id="dates"><button data-act="shift" data-i="-1" aria-label="Previous day">‹</button><input type="date" id="date" aria-label="Journal date"><button data-act="shift" data-i="1" aria-label="Next day">›</button><span id="status" class="note" role="status"></span></div>
 <nav id="tabs"></nav>
 </aside><div class="content"><div id="meters"></div><div id="remind"></div><div id="view"></div><div id="toast" role="status"></div>
@@ -332,7 +360,7 @@ function render(){
     $('hello').parentNode.animate([{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:280,easing:'ease-out'});
   shown=tab+date;
   $('date').value=date;
-  $('tabs').innerHTML=['Morning','Money','Night','Week','History'].map(t=>btn('tab',icon(ICONS[t])+t,`aria-pressed="${t===tab}"`)).join('');
+  $('tabs').innerHTML=['Morning','Money','Night','Week','History'].map(t=>btn('tab',icon(ICONS[t])+t,`title="${t}" aria-pressed="${t===tab}"`)).join('');
   $('view').innerHTML={Morning:morning,Money:money,Night:night,Week:week,History:history}[tab]();
   cards();sums();hero();
   const t=iso(new Date()), l=db.lastBackup, due=Object.keys(db.days).length&&l!==t&&(new Date().getDay()===0||(l&&l<shift(t,-7)));
@@ -437,6 +465,19 @@ body:not(.in) #lock{display:none}
   q('lgo').onclick=signIn;
   q('login').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();signIn()}};
   q('lock').onclick=()=>location.reload();
+})();
+</script>
+<script>
+(()=>{
+  const b=document.getElementById('side');
+  const set=mini=>{
+    document.body.classList.toggle('mini',mini);
+    b.setAttribute('aria-expanded',!mini);
+    b.setAttribute('aria-label',(mini?'Expand':'Collapse')+' sidebar');
+    try{localStorage.setItem('myJournal.mini',mini?'1':'')}catch(e){}
+  };
+  try{set(!!localStorage.getItem('myJournal.mini'))}catch(e){}
+  b.onclick=()=>set(!document.body.classList.contains('mini'));
 })();
 </script>
 </body>
