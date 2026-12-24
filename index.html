@@ -128,7 +128,7 @@ const shift=(k,n)=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()+n);return
 const CATS=['Food','Transport','Data','Study','Giving','Other'];
 const steps=d=>[...d.tasks.flatMap(t=>t.s),...(d.carry||[])].filter(x=>x.n);
 function streak(){
-  const done=k=>db.days[k]&&!missing(db.days[k]).length, first=Object.keys(db.days).sort()[0], used={};
+  const done=k=>db.days[k]?.am, first=Object.keys(db.days).sort()[0], used={};
   let k=iso(new Date()),n=0;if(!done(k))k=shift(k,-1);
   for(;first&&k>=first;k=shift(k,-1)){
     if(done(k)){n++;continue}
@@ -148,14 +148,29 @@ function missing(d){
   if(!has(n.g))m.push('gratitude to Allah');
   if(!n.tm.every(has))m.push('all 3 priorities for tomorrow');
   if(n.bad.some(b=>has(b.w)&&!has(b.i)))m.push('an improvement for each thing that went badly');
-  if(d.v===2&&steps(d).some(x=>!x.d&&!x.x))m.push('a move or drop choice for each unfinished step');
+  if(d.v>=2&&steps(d).some(x=>!x.d&&!x.x))m.push('a move or drop choice for each unfinished step');
+  if(d.v>=3&&!n.ok)m.push('press Save reflection');
   return m;
 }
 const gap=()=>missing(db.days[shift(date,-1)]);
 function unlockNote(){
   if(!$('unlock'))return;
-  const m=missing(day);
-  $('unlock').innerHTML=m.length?`Next morning is locked. Still needed: ${m.join(', ')}.`:'Next morning is unlocked. '+btn('next','Open it');
+  const m=missing(day).filter(x=>x!=='press Save reflection');
+  $('unlock').innerHTML=day.night.ok&&!m.length?`<b>Saved.</b> Your morning journal for ${shift(date,1)} is waiting. Fill it when you wake up.`:
+    (m.length?`Still needed: ${m.join(', ')}.`:'All filled in. Press Save reflection before 23:30.')+'<br>'+btn('saveNight','Save reflection');
+}
+// Morning is ready to save when gratitude is written and every priority has timed steps
+function amMissing(){
+  const m=[], g=day.g;
+  if(![g.a,g.m,g.f].every(v=>v.trim()))m.push('all three gratitudes');
+  if(day.tasks.some(t=>{const x=t.s.filter(y=>y.n.trim());return t.t&&(!x.length||x.some(y=>!y.a||!y.b))}))m.push('at least one step for each priority, with start and end times on every step');
+  return m;
+}
+function sheet(){
+  const off=date===iso(new Date())?'':'disabled';
+  const line=(y,q)=>`<div class="row"><input type="checkbox" data-p="${q}.d" ${y.d?'checked':''} ${off} aria-label="Done"><span class="grow${y.d?' done':''}">${esc(y.n)}</span><span class="note">${esc(y.a)}${y.a||y.b?' to ':''}${esc(y.b)}</span></div>`;
+  return `<h2>What you promised yourself</h2>`+day.tasks.map((t,i)=>`<p><b>${i+1}. ${esc(t.t)}</b></p>`+t.s.map((y,j)=>y.n?line(y,`tasks.${i}.s.${j}`):'').join('')).join('')+
+    ((day.carry||[]).length?'<h2>Carried over</h2>'+day.carry.map((y,j)=>line(y,`carry.${j}`)).join(''):'');
 }
 function load(){
   day=db.days[date]||blank();
@@ -166,7 +181,7 @@ function load(){
   }
 }
 function save(){
-  if(date>=iso(new Date()))day.v=2;
+  if(date>=iso(new Date())&&(!day.v||nightOpen(date)))day.v=3;
   db.days[date]=day;
   if(!canSave)return $('status').textContent='Not saved. Open this file in Chrome, Edge or Firefox.';
   try{localStorage.setItem(KEY,JSON.stringify(db));$('status').textContent='Saved'}
@@ -190,6 +205,8 @@ const area=(path,val,label)=>`<label>${label}<textarea data-p="${path}">${esc(va
 const btn=(act,text,extra='')=>`<button data-act="${act}" ${extra}>${text}</button>`;
 
 function morning(){
+  if(!gap().length&&date>iso(new Date()))return `<h2>Morning is waiting</h2><p>It opens when ${date} arrives.</p>`;
+  if(day.am)return sheet();
   if(gap().length)return `<h2>Morning is locked</h2>${date>iso(new Date())?'<p>Finish tonight’s reflection first.</p>':Object.keys(db.days).length?lazy():'<p>Welcome! Do your first night reflection between 22:00 and 23:30. Your first morning opens the next day.</p>'}`;
   const p=prevKey(date), imp=p?db.days[p].night.bad.filter(b=>b.i):[];
   const [c,e]=p?closing(p):[0,0], m=day.money;
@@ -202,7 +219,7 @@ function morning(){
       ${inp(q+'.n',s.n,'Small step','grow'+(s.d?' done':''))}${inp(q+'.a',s.a,'Start time','','time')}${inp(q+'.b',s.b,'End time','','time')}
       ${btn('delStep','Remove',`data-i="${i}" data-j="${j}"`)}</div>`}).join('')+
     `<div class="row" style="padding-left:22px">${btn('addStep','Add step',`data-i="${i}"`)}</div>`).join('')+
-  ((day.carry||[]).length?`<h2>Carried over</h2>`+day.carry.map((x,j)=>`<div class="row"><input type="checkbox" data-p="carry.${j}.d" ${x.d?'checked':''} aria-label="Done"><span class="grow${x.d?' done':''}">${esc(x.n)}</span>${inp(`carry.${j}.a`,x.a,'Start time','','time')}${inp(`carry.${j}.b`,x.b,'End time','','time')}</div>`).join(''):'');
+  ((day.carry||[]).length?`<h2>Carried over</h2>`+day.carry.map((x,j)=>`<div class="row"><input type="checkbox" data-p="carry.${j}.d" ${x.d?'checked':''} aria-label="Done"><span class="grow${x.d?' done':''}">${esc(x.n)}</span>${inp(`carry.${j}.a`,x.a,'Start time','','time')}${inp(`carry.${j}.b`,x.b,'End time','','time')}</div>`).join(''):'')+(date===iso(new Date())?`<div class="row">${btn('saveAm','Save morning journal')}</div><p id="ammsg" class="warn" role="alert"></p>`:'');
 }
 function money(){
   const p=prevKey(date), [c,e]=p?closing(p):[0,0], m=day.money;
@@ -293,7 +310,7 @@ function week(){
 }
 function history(){
   const keys=Object.keys(db.days).sort().reverse();
-  return `<h2>Past days</h2>`+(keys.map(k=>`<details><summary>${esc(k)}${missing(db.days[k]).length?' (night not completed)':''}</summary>${report(k)}${btn('pdf','Download PDF',`data-k="${esc(k)}"`)}</details>`).join('')||'<p>No entries yet.</p>')+
+  return `<h2>Past days</h2>`+(keys.map(k=>`<details><summary>${esc(k)}${db.days[k].am?' (morning saved)':''}${missing(db.days[k]).length?' (night not completed)':''}</summary>${report(k)}${btn('pdf','Download PDF',`data-k="${esc(k)}"`)}</details>`).join('')||'<p>No entries yet.</p>')+
   `<h2>Backup</h2><p class="note">Your entries live only in this browser. Download a backup every week.</p>
   <div class="row">${btn('backup','Download backup')}<label>Restore a backup <input type="file" id="file" accept=".json"></label></div>`;
 }
@@ -392,8 +409,17 @@ document.body.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||!b.dataset.act)return;
   const {act,i,j,k}=b.dataset;
   if(act==='tab')tab=b.textContent.split(' ')[0];
-  else if(act==='next'){date=shift(date,1);tab='Morning';load()}
   else if(act==='shift'){const d=new Date(date+'T12:00');d.setDate(d.getDate()+ +i);date=iso(d);$('status').textContent='';load()}
+  else if(act==='saveNight'){
+    if(!nightOpen(date))return render();
+    if(missing(day).some(x=>x!=='press Save reflection'))return unlockNote();
+    day.night.ok=true;save();toast('Reflection saved');
+  }
+  else if(act==='saveAm'){
+    const m=amMissing();
+    if(m.length){$('ammsg').textContent=`Still needed: ${m.join(', ')}.`;return}
+    day.am=true;save();toast('Morning journal saved. Your day counts.');
+  }
   else if(act==='carry'){
     if(!nightOpen(date))return render();
     steps(day)[i].x=j;save();
@@ -422,7 +448,7 @@ load();render();
 let was=nightOpen(date), today=iso(new Date());
 setInterval(()=>{
   const now=iso(new Date());
-  if(now!==today){today=date=now;load();was=false;render()}
+  if(now!==today){today=date=now;tab='Morning';load();was=false;render()}
   else if(nightOpen(date)!==was){was=!was;render()}
 },10000);
 </script>
