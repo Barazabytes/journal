@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Daily Journal</title>
+<style>
+:root{color-scheme:dark;--bg:#121416;--panel:#1a1d21;--fg:#eceef0;--mute:#959ca5;--line:#2c3138;--a:#f2a33c;--b:#ff7a66;--on:#17120a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Segoe UI Variable Text","Segoe UI",-apple-system,Roboto,sans-serif}
+body.in main{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:28px 18px;position:sticky;top:0;height:100vh;overflow:auto}
+.content{padding:28px clamp(18px,5vw,64px) 80px;max-width:860px;width:100%}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em;line-height:1.3}
+header h1{font-size:1.35rem}
+header p{margin:4px 0 14px;color:var(--mute);font-size:.86rem}
+#ring{font-size:.82rem;color:var(--mute);padding-bottom:8px;background:linear-gradient(90deg,var(--a) var(--v,0%),var(--line) 0) bottom/100% 3px no-repeat}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0}
+#dates{flex-wrap:nowrap;gap:4px;margin:18px 0}
+#dates input{min-width:0;flex:1}
+nav{display:flex;flex-direction:column;gap:2px}
+button,input,select,textarea{font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+button{cursor:pointer}
+button:hover{background:var(--line)}
+nav button{border:0;text-align:left;padding:8px 12px}
+button[aria-pressed=true]{background:var(--a);color:var(--on);border-color:var(--a)}
+:focus-visible{outline:2px solid var(--a);outline-offset:1px}
+.content input:not([type=checkbox]):not([type=file]),textarea{border-width:0 0 1px;border-radius:0;padding-inline:2px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--a)}
+textarea{width:100%;min-height:40px;resize:vertical;field-sizing:content}
+label{display:block;margin-top:14px;color:var(--mute);font-size:.86rem}
+.card{padding:4px 0 26px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.card:last-child{border:0}
+h2{font-size:1.08rem;margin-bottom:8px}
+[data-act^=del]{border:0;color:var(--mute);font-size:.82rem}
+[data-act^=add]{border:0;color:var(--a);padding-left:0;font-weight:600}
+.grow{flex:1;min-width:150px}
+.num{width:125px}
+.done{text-decoration:line-through;color:var(--mute)}
+.note{font-size:.86rem;color:var(--mute)}
+.warn{color:var(--b);font-weight:600}
+.shout{font-size:1.3rem;font-weight:600;color:var(--b)}
+.tiles{display:flex;flex-wrap:wrap;gap:14px 36px;margin:14px 0}
+.tiles div{color:var(--mute);font-size:.82rem}
+.tiles b{display:block;font-size:1.25rem;font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
+progress{width:100%;height:6px;accent-color:var(--a)}
+details{border-bottom:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:600}
+#toast{position:fixed;bottom:20px;left:50%;translate:-50%;background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:4px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+.fresh{animation:in .2s}
+@keyframes in{from{opacity:0}}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px;margin-right:10px;flex:none}
+h2 svg.i{color:var(--a)}
+#meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:28px}
+.meter{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 10px;text-align:center}
+.meter svg{width:100%;max-width:130px}
+.meter path{fill:none;stroke-width:10;stroke:var(--line);stroke-linecap:round}
+.meter path+path{stroke:var(--a);transition:stroke-dasharray .6s}
+.meter.over path+path{stroke:var(--b)}
+.meter text{fill:var(--fg);font-size:19px;font-weight:600;text-anchor:middle}
+.meter small{display:block;color:var(--mute)}
+.bar{display:grid;grid-template-columns:70px 1fr auto;gap:10px;align-items:center;margin:8px 0}
+.bar i{display:block;height:8px;border-radius:2px;background:var(--a)}
+#ring{display:none}#dates{flex-wrap:wrap}#dates input{max-width:150px}#status{width:100%}
+nav button{transition:background .2s,color .2s}
+header h1,#view h2,#login h1{color:var(--a);text-align:center}header p{text-align:center}
+#print{display:none}
+@media(max-width:700px){body.in main{display:block}aside{position:static;height:auto;border:0;padding:18px}nav{flex-direction:row;flex-wrap:wrap}.content{padding:18px 18px 80px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<aside><header><div><h1 id="hello"></h1><p id="when"></p></div><div id="ring"></div></header>
+<div class="row" id="dates"><button data-act="shift" data-i="-1" aria-label="Previous day">‹</button><input type="date" id="date" aria-label="Journal date"><button data-act="shift" data-i="1" aria-label="Next day">›</button><span id="status" class="note" role="status"></span></div>
+<nav id="tabs"></nav>
+</aside><div class="content"><div id="meters"></div><div id="remind"></div><div id="view"></div><div id="toast" role="status"></div>
+</div></main>
+<div id="print"></div>
+<script>
+const KEY='myJournal.v1';
+let db={days:{}}, canSave=true, tab=new Date().getHours()>=22?'Night':'Morning';
+const $=id=>document.getElementById(id);
+try{const s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){canSave=false}
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+let date=iso(new Date());
+// Night reflection is allowed only from 22:00 to 23:30 of the same day
+const mins=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
+const nightOpen=k=>k===iso(new Date())&&mins()>=1320&&mins()<1410;
+const lazy=()=>`<p class="shout">You are lazy but powerful.</p><p>One missed night does not define you. Show up tonight from 22:00 to 23:30 and take your power back.</p>`;
+const esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sub=()=>({n:'',a:'',b:'',d:false});
+const exp=()=>({n:'',p:'',a:'',src:'cash',cat:'Food'});
+const blank=()=>({g:{a:'',m:'',f:''},tasks:[0,1,2].map(()=>({t:'',s:[sub()]})),money:{cash:'',eme:'',inCash:'',inEme:'',rows:[exp()]},night:{g:'',good:['','',''],bad:[{w:'',i:''}],tm:['','','']}});
+let day;
+const prevKey=k=>Object.keys(db.days).filter(x=>x<k).sort().pop();
+const shift=(k,n)=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
+// What a night reflection still needs before the next morning opens
+const CATS=['Food','Transport','Data','Study','Giving','Other'];
+const steps=d=>[...d.tasks.flatMap(t=>t.s),...(d.carry||[])].filter(x=>x.n);
+function streak(){
+  const done=k=>db.days[k]&&!missing(db.days[k]).length, first=Object.keys(db.days).sort()[0], used={};
+  let k=iso(new Date()),n=0;if(!done(k))k=shift(k,-1);
+  for(;first&&k>=first;k=shift(k,-1)){
+    if(done(k)){n++;continue}
+    const week=shift(k,-((new Date(k+'T12:00').getDay()+6)%7));
+    if(used[week])break;used[week]=1; // one rest pass each week
+  }
+  return n;
+}
+function spending(filter){
+  const c={};Object.keys(db.days).filter(filter).forEach(k=>db.days[k].money.rows.forEach(r=>{if(+r.a){const x=r.cat||'Other';c[x]=(c[x]||0)+ +r.a}}));
+  return [c,Object.values(c).reduce((a,b)=>a+b,0)];
+}
+const tiles=o=>`<div class="tiles">${Object.entries(o).map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')}</div>`;
+function missing(d){
+  if(!d)return ['your whole night reflection'];
+  const n=d.night, has=v=>String(v).trim(), m=[];
+  if(!has(n.g))m.push('gratitude to Allah');
+  if(!n.tm.every(has))m.push('all 3 priorities for tomorrow');
+  if(n.bad.some(b=>has(b.w)&&!has(b.i)))m.push('an improvement for each thing that went badly');
+  if(d.v===2&&steps(d).some(x=>!x.d&&!x.x))m.push('a move or drop choice for each unfinished step');
+  return m;
+}
+const gap=()=>missing(db.days[shift(date,-1)]);
+function unlockNote(){
+  if(!$('unlock'))return;
+  const m=missing(day);
+  $('unlock').innerHTML=m.length?`Next morning is locked. Still needed: ${m.join(', ')}.`:'Next morning is unlocked. '+btn('next','Open it');
+}
+function load(){
+  day=db.days[date]||blank();
+  const p=db.days[shift(date,-1)];
+  if(!missing(p).length){
+    day.tasks.forEach((t,i)=>t.t=p.night.tm[i]);
+    day.carry??=steps(p).filter(x=>!x.d&&x.x==='move').map(x=>({n:x.n,a:'',b:'',d:false}));
+  }
+}
+function save(){
+  if(date>=iso(new Date()))day.v=2;
+  db.days[date]=day;
+  if(!canSave)return $('status').textContent='Not saved. Open this file in Chrome, Edge or Firefox.';
+  try{localStorage.setItem(KEY,JSON.stringify(db));$('status').textContent='Saved'}
+  catch(e){$('status').textContent='Save failed. Download a backup now.'}
+}
+// Balance at the end of a given date
+function closing(k){
+  let c=0,e=0;
+  Object.keys(db.days).filter(x=>x<=k).sort().forEach(x=>{[c,e]=totals(db.days[x].money,c,e).left});
+  return [c,e];
+}
+function totals(m,c,e){
+  if(m.cash!=='')c=+m.cash; if(m.eme!=='')e=+m.eme;
+  let plan=0,fc=0,fe=0;
+  m.rows.forEach(r=>{plan+=+r.p;r.src==='eme'?fe+=+r.a:fc+=+r.a});
+  return {plan,spent:fc+fe,left:[c+ +m.inCash-fc,e+ +m.inEme-fe]};
+}
+const tsh=n=>n.toLocaleString('en-US')+'/=';
+const inp=(path,val,ph,cls='grow',type='text')=>`<input class="${cls}" type="${type}" data-p="${path}" value="${esc(val)}" placeholder="${ph}" aria-label="${ph}" ${type==='number'?'min="0"':''}>`;
+const area=(path,val,label)=>`<label>${label}<textarea data-p="${path}">${esc(val)}</textarea></label>`;
+const btn=(act,text,extra='')=>`<button data-act="${act}" ${extra}>${text}</button>`;
+
+function morning(){
+  if(gap().length)return `<h2>Morning is locked</h2>${date>iso(new Date())?'<p>Finish tonight’s reflection first.</p>':Object.keys(db.days).length?lazy():'<p>Welcome! Do your first night reflection between 22:00 and 23:30. Your first morning opens the next day.</p>'}`;
+  const p=prevKey(date), imp=p?db.days[p].night.bad.filter(b=>b.i):[];
+  const [c,e]=p?closing(p):[0,0], m=day.money;
+  return (imp.length?`<h2>Remember to improve</h2><ul>${imp.map(b=>`<li>${esc(b.i)}</li>`).join('')}</ul>`:'')+
+  `<h2>Gratitude</h2>${area('g.a',day.g.a,'Alhamdulillah. What are you thanking Allah for?')}${area('g.m',day.g.m,'What do you want to thank yourself for?')}${area('g.f',day.g.f,'Who showed you love, and how?')}
+  <h2>What you promised yourself</h2>`+
+  day.tasks.map((t,i)=>`<div class="row"><b>${i+1}.</b><strong>${esc(t.t)}</strong></div>`+
+    t.s.map((s,j)=>{const q=`tasks.${i}.s.${j}`;return `<div class="row" style="padding-left:22px">
+      <input type="checkbox" data-p="${q}.d" ${s.d?'checked':''} aria-label="Done">
+      ${inp(q+'.n',s.n,'Small step','grow'+(s.d?' done':''))}${inp(q+'.a',s.a,'Start time','','time')}${inp(q+'.b',s.b,'End time','','time')}
+      ${btn('delStep','Remove',`data-i="${i}" data-j="${j}"`)}</div>`}).join('')+
+    `<div class="row" style="padding-left:22px">${btn('addStep','Add step',`data-i="${i}"`)}</div>`).join('')+
+  ((day.carry||[]).length?`<h2>Carried over</h2>`+day.carry.map((x,j)=>`<div class="row"><input type="checkbox" data-p="carry.${j}.d" ${x.d?'checked':''} aria-label="Done"><span class="grow${x.d?' done':''}">${esc(x.n)}</span>${inp(`carry.${j}.a`,x.a,'Start time','','time')}${inp(`carry.${j}.b`,x.b,'End time','','time')}</div>`).join(''):'');
+}
+function money(){
+  const p=prevKey(date), [c,e]=p?closing(p):[0,0], m=day.money;
+  return `<h2>Money (TSh)</h2>
+  <p class="note">Leave the starting amounts empty to carry over from your last entry.</p>
+  <div class="row"><label>Starting cash<br>${inp('money.cash',m.cash,String(c),'num','number')}</label><label>Starting emergency<br>${inp('money.eme',m.eme,String(e),'num','number')}</label>
+  <label>Cash received<br>${inp('money.inCash',m.inCash,'0','num','number')}</label><label>Added to emergency<br>${inp('money.inEme',m.inEme,'0','num','number')}</label></div>`+
+  m.rows.map((r,i)=>`<div class="row">${inp(`money.rows.${i}.n`,r.n,'Expense')}${inp(`money.rows.${i}.p`,r.p,'Planned','num','number')}${inp(`money.rows.${i}.a`,r.a,'Actually spent','num','number')}
+    <select data-p="money.rows.${i}.cat" aria-label="Category">${CATS.map(x=>`<option ${x===(r.cat||'Other')?'selected':''}>${x}</option>`).join('')}</select>
+    ${btn('src',r.src==='eme'?'From emergency':'From cash',`data-i="${i}" title="Click to switch"`)}${btn('delExp','Remove',`data-i="${i}"`)}</div>`).join('')+
+  btn('addExp','Add expense')+`<p id="sum"></p>`+`<h2>This month</h2><label>Monthly budget<br><input id="budget" class="num" type="number" min="0" value="${esc(db.budget)}"></label><div id="month"></div>`;
+}
+function night(){
+  const n=day.night;
+  if(!nightOpen(date)){
+    if(!missing(db.days[date]).length)return `<h2>Reflection complete</h2><p>Well done. You can read it in History.</p>`;
+    const today=iso(new Date());
+    const missed=date<today||(date===today&&(mins()>=1410||(gap().length&&Object.keys(db.days).some(k=>k<date))));
+    return `<h2>Night reflection is closed</h2>${missed?lazy():'<p>It opens from 22:00 to 23:30 on the day itself.</p>'}`;
+  }
+  return `<p class="warn">${1410-mins()} minutes left. Closes at 23:30.</p>
+  ${steps(day).some(x=>!x.d)?'<h2>Unfinished today</h2>'+steps(day).map((x,i)=>x.d?'':`<div class="row"><span class="grow">${esc(x.n)}</span>${[['move','Move to tomorrow'],['drop','Drop']].map(([v,l])=>btn('carry',l,`data-i="${i}" data-j="${v}" aria-pressed="${x.x===v}"`)).join('')}</div>`).join(''):''}
+  <h2>Gratitude to Allah</h2>${area('night.g',n.g,'What are you thanking Allah for tonight?')}
+  <h2>What made you proud today?</h2>${n.good.map((v,i)=>`<div class="row">${inp('night.good.'+i,v,'Good thing '+(i+1))}</div>`).join('')}
+  <h2>What was hard, and what will you do better?</h2>${n.bad.map((b,i)=>`<div class="row">${inp(`night.bad.${i}.w`,b.w,'What went badly')}${inp(`night.bad.${i}.i`,b.i,'How I will improve')}${btn('delBad','Remove',`data-i="${i}"`)}</div>`).join('')}${btn('addBad','Add another')}
+  <h2>Three things that matter tomorrow</h2>${n.tm.map((v,i)=>`<div class="row"><b>${i+1}.</b>${inp('night.tm.'+i,v,'Priority')}</div>`).join('')}
+  <p class="note">These become tomorrow’s priorities.</p><p id="unlock"></p>`;
+}
+function report(k){
+  const d=db.days[k], n=d.night, prev=prevKey(k), [c,e]=prev?closing(prev):[0,0], t=totals(d.money,c,e);
+  const list=a=>{const x=a.filter(Boolean);return x.length?`<ul>${x.map(v=>`<li>${v}</li>`).join('')}</ul>`:'<p>Nothing written.</p>'};
+  const line=(l,v)=>`<p><b>${l}:</b> ${esc(v)||'Nothing written.'}</p>`;
+  return `<h3>Morning journal</h3>${line('Alhamdulillah. What are you thanking Allah for?',d.g.a)}${line('What do you want to thank yourself for?',d.g.m)}${line('Who showed you love, and how?',d.g.f)}
+  <h4>Priorities</h4>${list(d.tasks.map(x=>x.t?esc(x.t)+list(x.s.filter(y=>y.n).map(y=>`${y.d?'☑':'☐'} ${esc(y.n)} (${esc(y.a)||'?'} to ${esc(y.b)||'?'})`)):''))}
+  ${d.carry?.length?'<h4>Carried over</h4>'+list(d.carry.map(y=>`${y.d?'☑':'☐'} ${esc(y.n)}`)):''}
+  <h4>Money</h4>${list(d.money.rows.filter(r=>r.n||r.a).map(r=>`${esc(r.n)}: planned ${tsh(+r.p)}, spent ${tsh(+r.a)} (${esc(r.cat||'Other')}) from ${r.src==='eme'?'emergency':'cash'}`))}
+  <p>Spent ${tsh(t.spent)}. Cash left ${tsh(t.left[0])}. Emergency left ${tsh(t.left[1])}.</p>
+  <h3>Night reflection</h3>${line('Gratitude to Allah',n.g)}<h4>What went well</h4>${list(n.good.map(esc))}
+  <h4>What went badly</h4>${list(n.bad.filter(b=>b.w).map(b=>`${esc(b.w)}. Improve: ${esc(b.i)}`))}
+  <h4>Priorities for tomorrow</h4>${list(n.tm.map(esc))}`;
+}
+// Builds a simple A4 PDF from [text, size] lines
+function makePdf(lines){
+  const clean=t=>t.replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/☑/g,'[x]').replace(/☐/g,'[ ]').replace(/\s+/g,' ').replace(/[^\x20-\x7e\xa0-\xff]/g,'?');
+  const pages=[[]];let y=800;
+  for(const [text,size] of lines){
+    const max=Math.floor(495/(size*.55));let t=clean(text).trim();
+    if(size>11)y-=8;
+    do{
+      let cut=t.length>max?t.lastIndexOf(' ',max):t.length;if(cut<1)cut=max;
+      if(y<50){pages.push([]);y=800}
+      pages.at(-1).push(`BT /F${size>11?2:1} ${size} Tf 50 ${y} Td (${t.slice(0,cut).replace(/[\\()]/g,'\\$&')}) Tj ET`);
+      y-=size*1.5;t=t.slice(cut).trim();
+    }while(t);
+  }
+  const font=n=>`<</Type/Font/Subtype/Type1/BaseFont/${n}/Encoding/WinAnsiEncoding>>`;
+  const obj=['<</Type/Catalog/Pages 2 0 R>>','',font('Helvetica'),font('Helvetica-Bold')], kids=[];
+  pages.forEach(pg=>{
+    const c=pg.join('\n'), id=obj.length+1;kids.push(id+' 0 R');
+    obj.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>/Contents ${id+1} 0 R>>`,`<</Length ${c.length}>>\nstream\n${c}\nendstream`);
+  });
+  obj[1]=`<</Type/Pages/Kids[${kids.join(' ')}]/Count ${kids.length}>>`;
+  let out='%PDF-1.4\n';const at=obj.map((o,i)=>{const pos=out.length;out+=`${i+1} 0 obj\n${o}\nendobj\n`;return pos});
+  const x=out.length;
+  out+=`xref\n0 ${obj.length+1}\n0000000000 65535 f \n${at.map(a=>String(a).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<</Size ${obj.length+1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+  return Uint8Array.from(out,c=>c.charCodeAt(0));
+}
+function downloadPdf(k){
+  const box=document.createElement('div');box.innerHTML=report(k);
+  const lines=[['My Daily Journal, '+k,18]];
+  box.querySelectorAll('h3,h4,p,li').forEach(el=>{
+    const own=[...el.childNodes].filter(n=>n.nodeName!=='UL').map(n=>n.textContent).join('');
+    lines.push([(el.nodeName==='LI'?'- ':'')+own,el.nodeName==='H3'?15:el.nodeName==='H4'?12:11]);
+  });
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([makePdf(lines)],{type:'application/pdf'}));
+  a.download=`journal-${k}.pdf`;document.body.append(a);a.click();a.remove();
+  toast(`Saving journal-${k}.pdf`);
+}
+function week(){
+  const from=shift(date,-6), inRange=k=>k>=from&&k<=date, days=Object.keys(db.days).filter(inRange).map(k=>db.days[k]);
+  const all=days.flatMap(steps), done=all.filter(x=>x.d).length, bad={};
+  days.forEach(d=>d.night.bad.forEach(b=>{const t=b.w.trim();if(t){const k=t.toLowerCase();bad[k]??=[t,0];bad[k][1]++}}));
+  const [cats,total]=spending(inRange);
+  return `<h2>7 days to ${date}</h2>${tiles({'Steps done':`${done} of ${all.length}`,'Finish rate':all.length?Math.round(done/all.length*100)+'%':'No steps','Nights completed':days.filter(d=>!missing(d).length).length+' of 7','Spent':tsh(total)})}
+  <h2>What keeps going badly</h2>${Object.values(bad).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<p>${esc(t)}${n>1?` (${n} times)`:''}</p>`).join('')||'<p>Nothing recorded.</p>'}
+  <h2>Where the money went</h2>${total?tiles(Object.fromEntries(Object.entries(cats).map(([k,v])=>[esc(k),tsh(v)]))):'<p>No spending recorded.</p>'}`;
+}
+function history(){
+  const keys=Object.keys(db.days).sort().reverse();
+  return `<h2>Past days</h2>`+(keys.map(k=>`<details><summary>${esc(k)}${missing(db.days[k]).length?' (night not completed)':''}</summary>${report(k)}${btn('pdf','Download PDF',`data-k="${esc(k)}"`)}</details>`).join('')||'<p>No entries yet.</p>')+
+  `<h2>Backup</h2><p class="note">Your entries live only in this browser. Download a backup every week.</p>
+  <div class="row">${btn('backup','Download backup')}<label>Restore a backup <input type="file" id="file" accept=".json"></label></div>`;
+}
+function month(){
+  if(!$('month'))return;
+  const [cats,total]=spending(k=>k.slice(0,7)===date.slice(0,7)), b=+db.budget;
+  $('month').innerHTML=tiles({Spent:tsh(total),...(b?{[total>b?'Over budget':'Left this month']:tsh(Math.abs(b-total))}:{}),})+Object.entries(cats).map(([k,v])=>`<div class="bar">${esc(k)}<div><i style="width:${v/total*100}%"></i></div>${tsh(v)}</div>`).join('');
+}
+function sums(){
+  month();
+  if(!$('sum'))return;
+  const p=prevKey(date),[c,e]=p?closing(p):[0,0],t=totals(day.money,c,e);
+  $('sum').innerHTML=`<div class="tiles"><div>Planned<b>${tsh(t.plan)}</b></div><div>Spent<b>${tsh(t.spent)}</b></div><div>Cash left<b>${tsh(t.left[0])}</b></div><div>Emergency left<b>${tsh(t.left[1])}</b></div></div>`+
+    (t.plan?`<progress max="${t.plan}" value="${t.spent}" aria-label="Budget used"></progress>`:'')+
+    (t.spent>t.plan&&t.plan?`<span class="warn">Over budget by ${tsh(t.spent-t.plan)}</span>`:'')+
+    (t.left[0]<0||t.left[1]<0?'<br><span class="warn">A balance is below zero. Check your amounts.</span>':'');
+}
+let shown='';
+const icon=d=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICONS={
+  Morning:'M12 4V2M4.9 9 3.5 8M19.1 9l1.4-1M3 18h18M7 18a5 5 0 0 1 10 0',
+  Money:'M3 7h18v12H3zM3 7l13-3v3M16 13h2',
+  Night:'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z',
+  Week:'M4 20V11M10 20V4M16 20v-7M22 20H2',
+  History:'M4 12a8 8 0 1 0 3-6.2M4 4v4h4M12 8v5l3 2',
+  lock:'M6 11h12v10H6zM8 11V8a4 4 0 0 1 8 0v3',
+  heart:'M12 20 4.5 12.5a5 5 0 0 1 7.5-6 5 5 0 0 1 7.5 6z',
+  check:'M4 12l5 5L20 6'
+};
+const headIcon=t=>ICONS[/locked|closed/i.test(t)?'lock':/thank|gratitude|proud/i.test(t)?'heart':/money|month/i.test(t)?'Money':/unfinished|promised|matter|carried|complete|improve/i.test(t)?'check':/past|backup/i.test(t)?'History':/night|hard/i.test(t)?'Night':'Week'];
+function gauge(label,value,share,note,over){
+  const arc='M15 65a45 45 0 0 1 90 0', len=141.4;
+  return `<div class="meter${over?' over':''}"><svg viewBox="0 0 120 74" role="img" aria-label="${label}: ${value}"><path d="${arc}"/>${share>0?`<path d="${arc}" style="stroke-dasharray:${Math.min(share,1)*len} 200"/>`:''}<text x="60" y="64">${value}</text></svg>${label}<small>${note}</small></div>`;
+}
+function meters(){
+  const s=steps(day), d=s.filter(x=>x.d).length, [,spent]=spending(k=>k.slice(0,7)===date.slice(0,7)), b=+db.budget;
+  const nights=[0,1,2,3,4,5,6].filter(n=>{const x=db.days[shift(date,-n)];return x&&!missing(x).length}).length, run=streak();
+  $('meters').innerHTML=gauge('Today’s steps',s.length?Math.round(d/s.length*100)+'%':'0%',s.length?d/s.length:0,`${d} of ${s.length} done`)+
+    gauge('Month budget',b?Math.round(spent/b*100)+'%':'Not set',b?spent/b:0,b?`${tsh(spent)} spent`:'Set it under Money',b&&spent>b)+
+    gauge('Nights this week',nights+'/7',nights/7,'Last 7 days')+
+    gauge('Streak',run,run/7,run===1?'day':'days');
+}
+function hero(){
+  meters();
+  const s=steps(day), d=s.filter(x=>x.d).length, v=s.length?Math.round(d/s.length*100):0;
+  $('ring').style.setProperty('--v',v+'%');
+  $('ring').textContent=s.length?`${d} of ${s.length}`:'No steps';
+  $('hello').textContent={Morning:'This morning',Night:'Tonight',Money:'Money',Week:'This week',History:'History'}[tab];
+  $('when').textContent=new Date(date+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'. Streak: '+streak()+' days';
+}
+let timer;
+function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.remove('show'),2500)}
+function cards(){
+  $('view').querySelectorAll(':scope>h2').forEach(h=>{
+    const c=document.createElement('section');c.className='card';h.before(c);c.append(h);h.insertAdjacentHTML('afterbegin',icon(headIcon(h.textContent)));
+    while(c.nextSibling&&c.nextSibling.nodeName!=='H2')c.append(c.nextSibling);
+  });
+}
+function render(){
+  document.body.dataset.tab=tab;
+  if(shown!==tab+date&&$('view').animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
+    $('view').animate([{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:280,easing:'ease-out'});
+  if(shown!==tab+date&&$('hello').parentNode.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
+    $('hello').parentNode.animate([{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:280,easing:'ease-out'});
+  shown=tab+date;
+  $('date').value=date;
+  $('tabs').innerHTML=['Morning','Money','Night','Week','History'].map(t=>btn('tab',icon(ICONS[t])+t,`aria-pressed="${t===tab}"`)).join('');
+  $('view').innerHTML={Morning:morning,Money:money,Night:night,Week:week,History:history}[tab]();
+  cards();sums();hero();
+  const t=iso(new Date()), l=db.lastBackup, due=Object.keys(db.days).length&&l!==t&&(new Date().getDay()===0||(l&&l<shift(t,-7)));
+  $('remind').innerHTML=due?`<p class="warn">Time to protect your entries. ${btn('backup','Download backup')}</p>`:'';unlockNote();
+  if(gap().length)$('tabs').firstChild.innerHTML=icon(ICONS.lock)+'Morning (locked)';
+}
+$('date').onchange=e=>{if(e.target.value){date=e.target.value;$('status').textContent='';load();render()}};
+$('view').addEventListener('input',e=>{
+  const el=e.target;
+  if(el.id==='budget'){db.budget=el.value;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(x){}meters();return month()}
+  if(!el.dataset.p)return;
+  if(el.dataset.p.startsWith('night.')&&!nightOpen(date))return render();
+  const path=el.dataset.p.split('.'),last=path.pop(),obj=path.reduce((o,k)=>o[k],day);
+  obj[last]=el.type==='checkbox'?el.checked:el.value;
+  if(el.type==='checkbox')el.nextElementSibling.classList.toggle('done',el.checked);
+  save();sums();hero();unlockNote();
+  if(el.type==='checkbox'&&el.checked){const x=steps(day);toast(x.length&&x.every(y=>y.d)?'All steps done. Alhamdulillah!':'Step done. Keep going!')}
+});
+$('view').addEventListener('change',async e=>{
+  if(e.target.id!=='file')return;
+  try{
+    const d=JSON.parse(await e.target.files[0].text());
+    if(!d.days)throw 0;
+    if(!confirm('Add the days from this backup? Days with the same date will be replaced.'))return;
+    Object.assign(db.days,d.days);db.budget??=d.budget;load();save();render();
+  }catch(x){alert('That file is not a journal backup.')}
+});
+document.body.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!b.dataset.act)return;
+  const {act,i,j,k}=b.dataset;
+  if(act==='tab')tab=b.textContent.split(' ')[0];
+  else if(act==='next'){date=shift(date,1);tab='Morning';load()}
+  else if(act==='shift'){const d=new Date(date+'T12:00');d.setDate(d.getDate()+ +i);date=iso(d);$('status').textContent='';load()}
+  else if(act==='carry'){
+    if(!nightOpen(date))return render();
+    steps(day)[i].x=j;save();
+  }
+  else if(act==='pdf'){downloadPdf(k);return}
+  else if(act==='backup'){
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));
+    a.download=`journal-backup-${iso(new Date())}.json`;a.click();
+    db.lastBackup=iso(new Date());try{localStorage.setItem(KEY,JSON.stringify(db))}catch(x){}render();return;
+  }else{
+    if(act==='addStep')day.tasks[i].s.push(sub());
+    if(act==='delStep')day.tasks[i].s.splice(j,1);
+    if(act==='addExp')day.money.rows.push(exp());
+    if(act==='delExp')day.money.rows.splice(i,1);
+    if(act==='src')day.money.rows[i].src=day.money.rows[i].src==='eme'?'cash':'eme';
+    if((act==='addBad'||act==='delBad')&&!nightOpen(date))return render();
+    if(act==='addBad')day.night.bad.push({w:'',i:''});
+    if(act==='delBad')day.night.bad.splice(i,1);
+    save();
+  }
+  render();
+  if(act==='addStep')$('view').querySelector(`[data-p="tasks.${i}.s.${day.tasks[i].s.length-1}.n"]`).focus();
+});
+load();render();
+let was=nightOpen(date), today=iso(new Date());
+setInterval(()=>{
+  const now=iso(new Date());
+  if(now!==today){today=date=now;load();was=false;render()}
+  else if(nightOpen(date)!==was){was=!was;render()}
+},10000);
+</script>
+<style>
+body:not(.in) main{display:none}
+body.in #login{display:none}
+#login{max-width:360px;margin:12vh auto;padding:26px;background:var(--panel);border-top:5px solid var(--a);border-radius:6px}
+#login input,#login button{width:100%;margin-top:6px}
+#login button{margin-top:16px}
+#lock{position:fixed;right:12px;bottom:12px;z-index:4}
+body:not(.in) #lock{display:none}
+@media print{#login,#lock{display:none!important}}
+</style>
+<form id="login">
+  <h1 id="ltitle"></h1>
+  <label>Username <input id="user" autocomplete="username" required></label>
+  <label>Password <input id="pass" type="password" minlength="6" autocomplete="current-password" required></label>
+  <button id="lgo" type="button"></button>
+  <p id="lmsg" class="warn" role="alert"></p>
+</form>
+<button id="lock" type="button">Lock</button>
+<script>
+(()=>{
+  const LK='myJournal.lock', q=id=>document.getElementById(id);
+  let saved=null;
+  try{saved=JSON.parse(localStorage.getItem(LK))}catch(e){}
+  q('ltitle').textContent=saved?'Welcome back':'Create your login';
+  q('lgo').textContent=saved?'Sign in':'Create and enter';
+  const hash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');
+  const signIn=async()=>{
+    if(!q('login').reportValidity())return;
+    try{
+      const salt=saved?saved.salt:String(crypto.getRandomValues(new Uint32Array(2)));
+      const h=await hash(JSON.stringify([salt,q('user').value.trim(),q('pass').value]));
+      if(saved&&h!==saved.h){q('lmsg').textContent='Wrong username or password.';return}
+      if(!saved)localStorage.setItem(LK,JSON.stringify({salt,h}));
+      q('pass').value='';document.body.classList.add('in');
+    }catch(x){q('lmsg').textContent='Sign-in needs the https link or the downloaded file in Chrome, Edge or Firefox.'}
+  };
+  q('lgo').onclick=signIn;
+  q('login').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();signIn()}};
+  q('lock').onclick=()=>location.reload();
+})();
+</script>
+</body>
+</html>
