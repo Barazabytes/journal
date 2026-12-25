@@ -170,15 +170,78 @@ function amMissing(){
 function sheet(){
   const off=date===iso(new Date())?'':'disabled';
   const line=(y,q)=>`<div class="row"><input type="checkbox" data-p="${q}.d" ${y.d?'checked':''} ${off} aria-label="Done"><span class="grow${y.d?' done':''}">${esc(y.n)}</span><span class="note">${esc(y.a)}${y.a||y.b?' to ':''}${esc(y.b)}</span></div>`;
-  return `<h2>What you promised yourself</h2>`+day.tasks.map((t,i)=>`<p><b>${i+1}. ${esc(t.t)}</b></p>`+t.s.map((y,j)=>y.n?line(y,`tasks.${i}.s.${j}`):'').join('')).join('')+
+  return `<h2>What you promised yourself</h2>`+day.tasks.map((t,i)=>`<p><b>${i+1}. ${esc(t.t)}</b>${tagNote(t.g)}</p>`+t.s.map((y,j)=>y.n?line(y,`tasks.${i}.s.${j}`):'').join('')).join('')+
     ((day.carry||[]).length?'<h2>Carried over</h2>'+day.carry.map((y,j)=>line(y,`carry.${j}`)).join(''):'');
 }
+const uid=()=>Math.random().toString(36).slice(2,8);
+db.goals??={exam:60,
+  courses:[['ICT Entrepreneurship (EME 314)',7.5],['Embedded Systems 1 (CT 411)',9],['Parallel Computing (CT 4122)',7.5],['Digital Signal Processing (TN 412)',9],['ICT Project Management (BT 413)',7.5],['Biometric Security (IA 314)',7.5],['Operating Systems Internals (CT 413)',7.5]].map((c,i)=>({id:'c'+i,n:c[0],cr:c[1],marks:[]})),
+  projects:[['Sensor Logger Node',[['Sensors reading and on screen','2026-12-28'],['Data saved and on the web','2027-01-01'],['Published on GitHub with demo','2027-01-04']]],['Change Node',[['Each part working alone','2027-01-17'],['Fingerprint and change records together','2027-01-31'],['User test and publish','2027-02-14']]]].map((x,i)=>({id:'p'+i,n:x[0],ms:x[1].map(m=>({t:m[0],due:m[1],d:false}))})),
+  fit:{now:6,until:'2027-01-04',then:4,tests:[]}};
+const G=()=>db.goals;
+const goalList=()=>[...G().courses,...G().projects,{id:'fit',n:'Workout'}];
+const goalName=id=>goalList().find(x=>x.id===id)?.n||'';
+const tagPick=(i,v)=>`<select data-p="night.tag.${i}" aria-label="Goal"><option value="">No goal</option>${goalList().map(x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${esc(x.n)}</option>`).join('')}</select>`;
+const tagNote=id=>goalName(id)?` <span class="note">(${esc(goalName(id))})</span>`:'';
+// Ticked steps for one goal on one day
+const ticked=(k,id)=>{const d=db.days[k];return d?d.tasks.filter(t=>t.g===id).flatMap(t=>t.s).filter(x=>x.d&&x.n).length+(d.carry||[]).filter(x=>x.d&&x.g===id).length:0};
+const weekSteps=id=>[0,1,2,3,4,5,6].reduce((n,i)=>n+ticked(shift(date,-i),id),0);
+function workouts(){
+  const mon=shift(date,-((new Date(date+'T12:00').getDay()+6)%7));
+  return [0,1,2,3,4,5,6].filter(i=>ticked(shift(mon,i),'fit')).length;
+}
+function courseStats(c){
+  let got=0,done=0;
+  c.marks.forEach(m=>{if(m.got!==''&&+m.max>0&&+m.wt>0){got+=m.got/m.max*m.wt;done+=+m.wt}});
+  const pace=done?Math.min(40,got/done*40):null, need=t=>Math.max(0,Math.ceil((t-(pace??28))/.6-1e-9));
+  const state=!done?'Waiting':pace<24?'At risk':pace<28?'On track':'Safe';
+  const ue=got>=16?'Qualified for UE.':got+Math.max(0,40-done)<16?'Cannot reach 16/40.':'';
+  return {pace,state,text:`${done?`Earned ${got.toFixed(1)} of ${done} marked, on pace for ${pace.toFixed(1)}/40.`:'No results yet. Figures assume 28/40.'} ${Math.max(0,40-done)} still undecided. Exam needed: B+ ${need(60)}%, A ${need(70)}%. ${ue}`};
+}
+function goalStats(){
+  if(!$('gpa'))return;
+  let pts=0,cr=0;
+  G().courses.forEach((c,i)=>{
+    const t=courseStats(c);$('cs'+i).innerHTML=`<b class="${t.state==='At risk'?'warn':''}">${t.state}.</b> ${t.text} Steps this week: ${weekSteps(c.id)}.`;
+    if(t.pace!==null){const x=t.pace+G().exam*.6;pts+=(x>=70?5:x>=60?4:x>=50?3:x>=40?2:0)*c.cr;cr+=+c.cr}
+  });
+  $('gpa').textContent=cr?`Estimated GPA ${(pts/cr).toFixed(2)} out of 5.0, from courses with results.`:'GPA estimate appears once results are in.';
+  G().projects.forEach((p,i)=>{
+    const n=p.ms.filter(m=>m.d).length, late=p.ms.filter(m=>!m.d&&m.due&&m.due<iso(new Date())).length;
+    $('pp'+i).innerHTML=`<progress max="${p.ms.length||1}" value="${n}"></progress>${n} of ${p.ms.length} milestones. Steps this week: ${weekSteps(p.id)}.${late?` <span class="warn">${late} overdue.</span>`:''}`;
+  });
+  const f=G().fit, target=date<=f.until?f.now:f.then;
+  $('fw').innerHTML=`<progress max="${target||1}" value="${workouts()}"></progress>${workouts()} of ${target} workout days this week (Mon to Sun).`;
+}
+const gin=(path,v,ph,cls='grow',type='text')=>inp(path,v,ph,cls,type).replace('data-p=','data-g=');
+const gbtn=(op,path,text)=>btn('g',text,`data-k="${path}" data-j="${op}"`);
+function goals(){
+  const g=G();
+  return `<h2>Engineering degree</h2><p class="note">Goal: B+ or better in every course. Coursework 40, exam 60. Leave a score empty while you wait for it.</p>`+
+  g.courses.map((c,i)=>`<details data-id="${c.id}"><summary>${esc(c.n)}, ${c.cr} credits</summary><div class="row">${gin(`courses.${i}.n`,c.n,'Course')}${gin(`courses.${i}.cr`,c.cr,'Credits','num','number')}${gbtn('del','courses.'+i,'Remove course')}</div>
+    ${c.marks.map((m,j)=>{const q=`courses.${i}.marks.${j}`;return `<div class="row">${gin(q+'.t',m.t,'Test or assignment')}${gin(q+'.got',m.got,'Score','num','number')}${gin(q+'.max',m.max,'Out of','num','number')}${gin(q+'.wt',m.wt,'Worth (of 40)','num','number')}${gbtn('del',q,'Remove')}</div>`}).join('')}${gbtn('mark',`courses.${i}.marks`,'Add mark')}</details><p class="note" id="cs${i}"></p>`).join('')+
+  `${gbtn('course','courses','Add course')}<label>Exam score you expect (%)<br>${gin('exam',g.exam,'Exam %','num','number')}</label><p id="gpa"></p><p class="note">Assumes A = 5, B+ = 4, B = 3, C = 2.</p>
+  <h2>Embedded, IoT and Edge AI/ML career</h2>`+
+  g.projects.map((p,i)=>`<div class="row">${gin(`projects.${i}.n`,p.n,'Project')}${gbtn('del','projects.'+i,'Remove project')}</div>
+    ${p.ms.map((m,j)=>{const q=`projects.${i}.ms.${j}`;return `<div class="row"><input type="checkbox" data-g="${q}.d" ${m.d?'checked':''} aria-label="Done">${gin(q+'.t',m.t,'Milestone')}${gin(q+'.due',m.due,'Due date','num','date')}${gbtn('del',q,'Remove')}</div>`}).join('')}${gbtn('ms',`projects.${i}.ms`,'Add milestone')}<p id="pp${i}"></p>`).join('')+gbtn('project','projects','Add project')+
+  `<h2>Body fitness</h2><p class="note">Goal: athletic and strong by end of February. Tag a priority "Workout" at night, then tick a step. Until 4 Jan: push-ups and pull-ups Mon, Wed, Fri; jogging Tue, Thu, Sat. After: strength Tue, Thu; jogging Wed, Sat. Add squats and lunges on strength days.</p>
+  <div class="row"><label>Days a week<br>${gin('fit.now',g.fit.now,'Days','num','number')}</label><label>Until<br>${gin('fit.until',g.fit.until,'Until','num','date')}</label><label>Then<br>${gin('fit.then',g.fit.then,'Days','num','number')}</label></div><p id="fw"></p><h3>Test every four weeks</h3>`+
+  g.fit.tests.map((t,i)=>{const q='fit.tests.'+i;return `<div class="row">${gin(q+'.on',t.on,'Date','num','date')}${gin(q+'.push',t.push,'Push-ups','num','number')}${gin(q+'.pull',t.pull,'Pull-ups','num','number')}${gin(q+'.jog',t.jog,'2 km time (mm:ss)','num')}${gbtn('del',q,'Remove')}</div>`}).join('')+gbtn('test','fit.tests','Add test');
+}
+function goalAction(path,op){
+  const keys=path.split('.'), last=keys.pop(), parent=keys.reduce((o,k)=>o[k],G());
+  if(op==='del'){if(!confirm('Remove this?'))return false;parent.splice(last,1)}
+  else parent[last].push({mark:{t:'',got:'',max:'',wt:''},course:{id:uid(),n:'New course',cr:7.5,marks:[]},ms:{t:'',due:'',d:false},project:{id:uid(),n:'New project',ms:[]},test:{on:date,push:'',pull:'',jog:''}}[op]);
+  return true;
+}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));$('status').textContent='Saved'}catch(e){$('status').textContent='Not saved'}};
 function load(){
   day=db.days[date]||blank();
+  day.night.tag??=['','',''];
   const p=db.days[shift(date,-1)];
   if(!missing(p).length){
-    day.tasks.forEach((t,i)=>t.t=p.night.tm[i]);
-    day.carry??=steps(p).filter(x=>!x.d&&x.x==='move').map(x=>({n:x.n,a:'',b:'',d:false}));
+    day.tasks.forEach((t,i)=>{t.t=p.night.tm[i];t.g=p.night.tag?.[i]||''});
+    day.carry??=steps(p).filter(x=>!x.d&&x.x==='move').map(x=>({n:x.n,a:'',b:'',d:false,g:x.g??p.tasks.find(t=>t.s.includes(x))?.g}));
   }
 }
 function save(){
@@ -214,7 +277,7 @@ function morning(){
   return (imp.length?`<h2>Remember to improve</h2><ul>${imp.map(b=>`<li>${esc(b.i)}</li>`).join('')}</ul>`:'')+
   `<h2>Gratitude</h2>${area('g.a',day.g.a,'Alhamdulillah. What are you thanking Allah for?')}${area('g.m',day.g.m,'What do you want to thank yourself for?')}${area('g.f',day.g.f,'Who showed you love, and how?')}
   <h2>What you promised yourself</h2>`+
-  day.tasks.map((t,i)=>`<div class="row"><b>${i+1}.</b><strong>${esc(t.t)}</strong></div>`+
+  day.tasks.map((t,i)=>`<div class="row"><b>${i+1}.</b><strong>${esc(t.t)}</strong>${tagNote(t.g)}</div>`+
     t.s.map((s,j)=>{const q=`tasks.${i}.s.${j}`;return `<div class="row" style="padding-left:22px">
       <input type="checkbox" data-p="${q}.d" ${s.d?'checked':''} aria-label="Done">
       ${inp(q+'.n',s.n,'Small step','grow'+(s.d?' done':''))}${inp(q+'.a',s.a,'Start time','','time')}${inp(q+'.b',s.b,'End time','','time')}
@@ -246,7 +309,7 @@ function night(){
   <h2>Gratitude to Allah</h2>${area('night.g',n.g,'What are you thanking Allah for tonight?')}
   <h2>What made you proud today?</h2>${n.good.map((v,i)=>`<div class="row">${inp('night.good.'+i,v,'Good thing '+(i+1))}</div>`).join('')}
   <h2>What was hard, and what will you do better?</h2>${n.bad.map((b,i)=>`<div class="row">${inp(`night.bad.${i}.w`,b.w,'What went badly')}${inp(`night.bad.${i}.i`,b.i,'How I will improve')}${btn('delBad','Remove',`data-i="${i}"`)}</div>`).join('')}${btn('addBad','Add another')}
-  <h2>Three things that matter tomorrow</h2>${n.tm.map((v,i)=>`<div class="row"><b>${i+1}.</b>${inp('night.tm.'+i,v,'Priority')}</div>`).join('')}
+  <h2>Three things that matter tomorrow</h2>${n.tm.map((v,i)=>`<div class="row"><b>${i+1}.</b>${inp('night.tm.'+i,v,'Priority')}${tagPick(i,n.tag?.[i])}</div>`).join('')}
   <p class="note">These become tomorrow’s priorities.</p><p id="unlock"></p>`;
 }
 function report(k){
@@ -307,6 +370,7 @@ function week(){
   const [cats,total]=spending(inRange);
   return `<h2>7 days to ${date}</h2>${tiles({'Steps done':`${done} of ${all.length}`,'Finish rate':all.length?Math.round(done/all.length*100)+'%':'No steps','Nights completed':days.filter(d=>!missing(d).length).length+' of 7','Spent':tsh(total)})}
   <h2>What keeps going badly</h2>${Object.values(bad).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<p>${esc(t)}${n>1?` (${n} times)`:''}</p>`).join('')||'<p>Nothing recorded.</p>'}
+  <h2>Goals this week</h2>${goalList().map(x=>{const n=weekSteps(x.id);return `<div class="row"><span class="grow">${esc(x.n)}</span><span class="${n?'note':'warn'}">${n?n+' steps done':'Not touched in 7 days'}</span></div>`}).join('')}
   <h2>Where the money went</h2>${total?tiles(Object.fromEntries(Object.entries(cats).map(([k,v])=>[esc(k),tsh(v)]))):'<p>No spending recorded.</p>'}`;
 }
 function history(){
@@ -351,6 +415,7 @@ const ICONS={
   Night:'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z',
   Week:'M4 20V11M10 20V4M16 20v-7M22 20H2',
   History:'M4 12a8 8 0 1 0 3-6.2M4 4v4h4M12 8v5l3 2',
+  Goals:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   lock:'M6 11h12v10H6zM8 11V8a4 4 0 0 1 8 0v3',
   heart:'M12 20 4.5 12.5a5 5 0 0 1 7.5-6 5 5 0 0 1 7.5 6z',
   check:'M4 12l5 5L20 6'
@@ -373,7 +438,7 @@ function hero(){
   const s=steps(day), d=s.filter(x=>x.d).length, v=s.length?Math.round(d/s.length*100):0;
   $('ring').style.setProperty('--v',v+'%');
   $('ring').textContent=s.length?`${d} of ${s.length}`:'No steps';
-  $('hello').textContent={Morning:'This morning',Night:'Tonight',Money:'Money',Week:'This week',History:'History'}[tab];
+  $('hello').textContent={Morning:'This morning',Night:'Tonight',Money:'Money',Week:'This week',Goals:'My goals',History:'History'}[tab];
   $('when').textContent=new Date(date+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'. Streak: '+streak()+' days';
 }
 let timer;
@@ -392,9 +457,9 @@ function render(){
     $('hello').parentNode.animate([{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:280,easing:'ease-out'});
   shown=tab+date;
   $('date').value=date;
-  $('tabs').innerHTML=['Morning','Money','Night','Week','History'].map(t=>btn('tab',icon(ICONS[t])+t,`title="${t}" aria-pressed="${t===tab}"`)).join('');
-  $('view').innerHTML={Morning:morning,Money:money,Night:night,Week:week,History:history}[tab]();
-  cards();sums();hero();
+  $('tabs').innerHTML=['Morning','Money','Night','Goals','Week','History'].map(t=>btn('tab',icon(ICONS[t])+t,`title="${t}" aria-pressed="${t===tab}"`)).join('');
+  $('view').innerHTML={Morning:morning,Money:money,Night:night,Goals:goals,Week:week,History:history}[tab]();
+  cards();sums();goalStats();hero();
   const t=iso(new Date()), l=db.lastBackup, due=Object.keys(db.days).length&&l!==t&&(new Date().getDay()===0||(l&&l<shift(t,-7)));
   $('remind').innerHTML=due?`<p class="warn">Time to protect your entries. ${btn('backup','Download backup')}</p>`:'';unlockNote();
   if(gap().length)$('tabs').firstChild.innerHTML=icon(ICONS.lock)+'Morning (locked)';
@@ -403,6 +468,9 @@ $('date').onchange=e=>{if(e.target.value){date=e.target.value;$('status').textCo
 $('view').addEventListener('input',e=>{
   const el=e.target;
   if(el.id==='budget'){db.budget=el.value;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(x){}meters();return month()}
+  if(el.dataset.g){
+    const k=el.dataset.g.split('.'), l=k.pop();k.reduce((o,x)=>o[x],G())[l]=el.type==='checkbox'?el.checked:el.value;persist();return goalStats();
+  }
   if(!el.dataset.p)return;
   if(el.dataset.p.startsWith('night.')&&!nightOpen(date))return render();
   const path=el.dataset.p.split('.'),last=path.pop(),obj=path.reduce((o,k)=>o[k],day);
@@ -418,7 +486,7 @@ $('view').addEventListener('change',async e=>{
     const d=JSON.parse(await e.target.files[0].text());
     if(!d.days)throw 0;
     if(!confirm('Add the days from this backup? Days with the same date will be replaced.'))return;
-    Object.assign(db.days,d.days);db.budget??=d.budget;load();save();render();
+    Object.assign(db.days,d.days);db.budget??=d.budget;if(d.goals)db.goals=d.goals;load();save();render();
   }catch(x){alert('That file is not a journal backup.')}
 });
 document.body.addEventListener('click',e=>{
@@ -426,6 +494,11 @@ document.body.addEventListener('click',e=>{
   const {act,i,j,k}=b.dataset;
   if(act==='tab')tab=b.textContent.split(' ')[0];
   else if(act==='shift'){const d=new Date(date+'T12:00');d.setDate(d.getDate()+ +i);date=iso(d);$('status').textContent='';load()}
+  else if(act==='g'){
+    if(!goalAction(k,j))return;
+    persist();const open=[...$('view').querySelectorAll('details[open]')].map(d=>d.dataset.id);render();
+    open.forEach(id=>{const d=$('view').querySelector(`details[data-id="${id}"]`);if(d)d.open=true});return;
+  }
   else if(act==='mday'){date=k;load();render();scrollTo({top:0,behavior:'smooth'});return}
   else if(act==='saveNight'){
     if(!nightOpen(date))return render();
