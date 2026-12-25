@@ -93,6 +93,7 @@ body.mini nav{width:47px}
 body.mini nav button{padding-left:13px}
 body.mini nav svg{margin-right:24px}
 @media(max-width:700px){body.mini.in main{display:block}header,#dates,nav,body.mini nav{width:auto}body.mini nav button{padding-left:12px;width:45px}}
+.day{border:1px solid var(--line);border-radius:6px;padding:8px 14px;margin:10px 0;background:var(--panel)}.day>.row:first-child{border-bottom:1px solid var(--line);padding-bottom:6px}.day>.row:first-child b{color:var(--a)}
 #print{display:none}
 @media(max-width:700px){body.in main{display:block}aside{position:static;height:auto;border:0;padding:18px}nav{flex-direction:row;flex-wrap:wrap}.content{padding:18px 18px 80px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -224,13 +225,13 @@ function morning(){
 function money(){
   const p=prevKey(date), [c,e]=p?closing(p):[0,0], m=day.money;
   return `<h2>Money (TSh)</h2>
-  <p class="note">Leave the starting amounts empty to carry over from your last entry.</p>
+  <label>Date of these transactions<br><input type="date" id="mdate" value="${date}"></label><p class="note">Leave the starting amounts empty to carry over from your last entry.</p>
   <div class="row"><label>Starting cash<br>${inp('money.cash',m.cash,String(c),'num','number')}</label><label>Starting emergency<br>${inp('money.eme',m.eme,String(e),'num','number')}</label>
   <label>Cash received<br>${inp('money.inCash',m.inCash,'0','num','number')}</label><label>Added to emergency<br>${inp('money.inEme',m.inEme,'0','num','number')}</label></div>`+
   m.rows.map((r,i)=>`<div class="row">${inp(`money.rows.${i}.n`,r.n,'Expense')}${inp(`money.rows.${i}.p`,r.p,'Planned','num','number')}${inp(`money.rows.${i}.a`,r.a,'Actually spent','num','number')}
     <select data-p="money.rows.${i}.cat" aria-label="Category">${CATS.map(x=>`<option ${x===(r.cat||'Other')?'selected':''}>${x}</option>`).join('')}</select>
     ${btn('src',r.src==='eme'?'From emergency':'From cash',`data-i="${i}" title="Click to switch"`)}${btn('delExp','Remove',`data-i="${i}"`)}</div>`).join('')+
-  btn('addExp','Add expense')+`<p id="sum"></p>`+`<h2>This month</h2><label>Monthly budget<br><input id="budget" class="num" type="number" min="0" value="${esc(db.budget)}"></label><div id="month"></div>`;
+  btn('addExp','Add expense')+`<p id="sum"></p>`+`<h2>This month</h2><label>Monthly budget<br><input id="budget" class="num" type="number" min="0" value="${esc(db.budget)}"></label><div id="month"></div><h2>All transactions</h2><div id="ledger"></div>`;
 }
 function night(){
   const n=day.night;
@@ -319,8 +320,22 @@ function month(){
   const [cats,total]=spending(k=>k.slice(0,7)===date.slice(0,7)), b=+db.budget;
   $('month').innerHTML=tiles({Spent:tsh(total),...(b?{[total>b?'Over budget':'Left this month']:tsh(Math.abs(b-total))}:{}),})+Object.entries(cats).map(([k,v])=>`<div class="bar">${esc(k)}<div><i style="width:${v/total*100}%"></i></div>${tsh(v)}</div>`).join('');
 }
+function ledger(){
+  const html=Object.keys(db.days).sort().reverse().map(k=>{
+    const m=db.days[k].money, rows=m.rows.filter(r=>+r.a), got=[['Cash received',m.inCash],['Added to emergency',m.inEme]].filter(x=>+x[1]);
+    if(!rows.length&&!got.length)return '';
+    const line=(name,info,amount)=>`<div class="row"><span class="grow">${name}</span><span class="note">${info}</span><b>${amount}</b></div>`;
+    const [c,e]=closing(k), total=rows.reduce((t,r)=>t+ +r.a,0);
+    return `<div class="day"><div class="row"><b class="grow">${k.slice(8)}/${k.slice(5,7)}/${k.slice(0,4)}</b><span class="note">Spent ${tsh(total)}</span><button data-act="mday" data-k="${esc(k)}">Edit</button></div>`+
+      rows.map(r=>line(esc(r.n)||'Unnamed',`${esc(r.cat||'Other')}, from ${r.src==='eme'?'emergency':'cash'}`,'-'+tsh(+r.a))).join('')+
+      got.map(x=>line(x[0],'','+'+tsh(+x[1]))).join('')+
+      `<p class="note">End of day: cash ${tsh(c)}, emergency ${tsh(e)}</p></div>`;
+  }).join('');
+  $('ledger').innerHTML=html||'<p class="note">No transactions yet.</p>';
+}
 function sums(){
   month();
+  if($('ledger'))ledger();
   if(!$('sum'))return;
   const p=prevKey(date),[c,e]=p?closing(p):[0,0],t=totals(day.money,c,e);
   $('sum').innerHTML=`<div class="tiles"><div>Planned<b>${tsh(t.plan)}</b></div><div>Spent<b>${tsh(t.spent)}</b></div><div>Cash left<b>${tsh(t.left[0])}</b></div><div>Emergency left<b>${tsh(t.left[1])}</b></div></div>`+
@@ -397,6 +412,7 @@ $('view').addEventListener('input',e=>{
   if(el.type==='checkbox'&&el.checked){const x=steps(day);toast(x.length&&x.every(y=>y.d)?'All steps done. Alhamdulillah!':'Step done. Keep going!')}
 });
 $('view').addEventListener('change',async e=>{
+  if(e.target.id==='mdate'){if(e.target.value){date=e.target.value;$('status').textContent='';load();render()}return}
   if(e.target.id!=='file')return;
   try{
     const d=JSON.parse(await e.target.files[0].text());
@@ -410,6 +426,7 @@ document.body.addEventListener('click',e=>{
   const {act,i,j,k}=b.dataset;
   if(act==='tab')tab=b.textContent.split(' ')[0];
   else if(act==='shift'){const d=new Date(date+'T12:00');d.setDate(d.getDate()+ +i);date=iso(d);$('status').textContent='';load()}
+  else if(act==='mday'){date=k;load();render();scrollTo({top:0,behavior:'smooth'});return}
   else if(act==='saveNight'){
     if(!nightOpen(date))return render();
     if(missing(day).some(x=>x!=='press Save reflection'))return unlockNote();
