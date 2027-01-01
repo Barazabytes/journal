@@ -134,7 +134,8 @@ const steps=d=>[...d.tasks.flatMap(t=>t.s),...(d.carry||[])].filter(x=>x.n);
 function streak(){
   const done=k=>db.days[k]?.am, first=Object.keys(db.days).sort()[0], used={};
   let k=iso(new Date()),n=0;if(!done(k))k=shift(k,-1);
-  for(;first&&k>=first;k=shift(k,-1)){
+  const start=iso(new Date()).slice(0,8)+'01'; // the streak restarts each month
+  for(;first&&k>=first&&k>=start;k=shift(k,-1)){
     if(done(k)){n++;continue}
     const week=shift(k,-((new Date(k+'T12:00').getDay()+6)%7));
     if(used[week])break;used[week]=1; // one rest pass each week
@@ -483,7 +484,7 @@ function meters(){
   $('meters').innerHTML=gauge('Today’s steps',s.length?Math.round(d/s.length*100)+'%':'0%',s.length?d/s.length:0,`${d} of ${s.length} done`)+
     gauge('Month budget',b?Math.round(spent/b*100)+'%':'Not set',b?spent/b:0,b?`${tsh(spent)} spent`:'Set it under Money',b&&spent>b)+
     gauge('Nights this week',nights+'/7',nights/7,'Last 7 days')+
-    gauge('Streak',run,run/7,run===1?'day':'days');
+    gauge('Monthly streak',run,run/new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate(),`${run===1?'day':'days'} in ${new Date().toLocaleDateString('en-GB',{month:'long'})}`);
 }
 function hero(){
   meters();
