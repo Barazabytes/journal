@@ -177,6 +177,9 @@ function sheet(){
   return `<h2>What you promised yourself</h2>`+day.tasks.map((t,i)=>`<p><b>${i+1}. ${esc(t.t)}</b>${tagNote(t.g)}</p>`+t.s.map((y,j)=>y.n?line(y,`tasks.${i}.s.${j}`):'').join('')).join('')+
     ((day.carry||[]).length?'<h2>Carried over</h2>'+day.carry.map((y,j)=>line(y,`carry.${j}`)).join(''):'');
 }
+const mondayOf=k=>shift(k,-((new Date(k+'T12:00').getDay()+6)%7));
+// Each month keeps its own budget; a new month starts with the latest earlier one
+const budgetOf=m=>{const b=db.budgets||{},k=Object.keys(b).filter(x=>x<=m).sort().pop();return k?b[k]:db.budget??''};
 const uid=()=>Math.random().toString(36).slice(2,8);
 db.goals??={exam:60,
   courses:[['ICT Entrepreneurship (EME 314)',7.5],['Embedded Systems 1 (CT 411)',9],['Parallel Computing (CT 4122)',7.5],['Digital Signal Processing (TN 412)',9],['ICT Project Management (BT 413)',7.5],['Biometric Security (IA 314)',7.5],['Operating Systems Internals (CT 413)',7.5]].map((c,i)=>({id:'c'+i,n:c[0],cr:c[1],marks:[]})),
@@ -197,10 +200,10 @@ function stamp(){
 }
 // Courses count completed lectures; projects and workouts count ticked morning steps
 function weekSteps(id){
-  const c=G().courses.find(x=>x.id===id), from=shift(date,-6);
-  if(!c)return [0,1,2,3,4,5,6].reduce((n,i)=>n+ticked(shift(date,-i),id),0);
+  const c=G().courses.find(x=>x.id===id), from=mondayOf(date), to=shift(from,6);
+  if(!c)return [0,1,2,3,4,5,6].reduce((n,i)=>n+ticked(shift(from,i),id),0);
   stamp();
-  return (c.lec||[]).flatMap(l=>[l.done,l.rev]).filter(d=>d&&d>=from&&d<=date).length;
+  return (c.lec||[]).flatMap(l=>[l.done,l.rev]).filter(d=>d&&d>=from&&d<=to).length;
 }
 function workouts(){
   const mon=shift(date,-((new Date(date+'T12:00').getDay()+6)%7));
@@ -314,7 +317,7 @@ function money(){
   m.rows.map((r,i)=>`<div class="row">${inp(`money.rows.${i}.n`,r.n,'Expense')}${inp(`money.rows.${i}.p`,r.p,'Planned','num','number')}${inp(`money.rows.${i}.a`,r.a,'Actually spent','num','number')}
     <select data-p="money.rows.${i}.cat" aria-label="Category">${CATS.map(x=>`<option ${x===(r.cat||'Other')?'selected':''}>${x}</option>`).join('')}</select>
     ${btn('src',r.src==='eme'?'From emergency':'From cash',`data-i="${i}" title="Click to switch"`)}${btn('delExp','Remove',`data-i="${i}"`)}</div>`).join('')+
-  btn('addExp','Add expense')+`<p id="sum"></p>`+`<h2>This month</h2><label>Monthly budget<br><input id="budget" class="num" type="number" min="0" value="${esc(db.budget)}"></label><div id="month"></div><h2>All transactions</h2><div id="ledger"></div>`;
+  btn('addExp','Add expense')+`<p id="sum"></p>`+`<h2>This month</h2><label>Monthly budget<br><input id="budget" class="num" type="number" min="0" value="${esc(budgetOf(date.slice(0,7)))}"></label><div id="month"></div><h2>All transactions</h2><div id="ledger"></div>`;
 }
 function night(){
   const n=day.night;
@@ -414,17 +417,35 @@ function careerProgress(){
   const p=G().projects;
   return `<h2>Embedded, IoT and Edge AI/ML career</h2>${row('All projects',p.flatMap(x=>x.ms))}${p.map(x=>row(esc(x.n),x.ms)).join('')}`;
 }
+function monthReports(){
+  const months=[...new Set(Object.keys(db.days).map(k=>k.slice(0,7)))].sort().reverse();
+  const html=months.map(m=>{
+    const inMonth=k=>k.startsWith(m), [cats,total]=spending(inMonth), budget=+budgetOf(m);
+    let cash=0,eme=0,addCash=0,addEme=0;
+    Object.keys(db.days).filter(inMonth).forEach(k=>{const d=db.days[k].money;addCash+=+d.inCash||0;addEme+=+d.inEme||0;d.rows.forEach(r=>{r.src==='eme'?eme+=+r.a:cash+=+r.a})});
+    if(!total&&!addCash&&!addEme)return '';
+    const top=Object.entries(cats).sort((x,y)=>y[1]-x[1])[0], pct=v=>Math.round(v/total*100);
+    const say=[budget?(total>budget?`You went over budget by ${tsh(total-budget)}.`:`You used ${Math.round(total/budget*100)}% of your budget and have ${tsh(budget-total)} left.`):'No budget was set for this month.',
+      top?`${esc(top[0])} took the largest share, ${pct(top[1])}% of your spending.`:'Nothing was spent.',
+      eme?`${pct(eme)}% of spending came from emergency money.`:total?'Your emergency money was not touched.':'',
+      total>addCash+addEme?`You spent ${tsh(total-addCash-addEme)} more than you added.`:`You added ${tsh(addCash+addEme-total)} more than you spent.`].join(' ');
+    const name=new Date(m+'-15T12:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+    return `<div class="day"><b>${name}</b>${tiles({Budget:budget?tsh(budget):'Not set','Total spent':tsh(total),'From cash':tsh(cash),'From emergency':tsh(eme),'Cash added':tsh(addCash),'Added to emergency':tsh(addEme)})}
+      ${Object.entries(cats).map(([k,v])=>`<div class="bar">${esc(k)}<div><i style="width:${v/total*100}%"></i></div>${tsh(v)}</div>`).join('')}<p>${say}</p></div>`;
+  }).join('');
+  return `<h2>Money by month</h2>${html||'<p>No money recorded yet.</p>'}`;
+}
 function week(){
-  const from=shift(date,-6), inRange=k=>k>=from&&k<=date, days=Object.keys(db.days).filter(inRange).map(k=>db.days[k]);
+  const from=mondayOf(date), to=shift(from,6), inRange=k=>k>=from&&k<=to, days=Object.keys(db.days).filter(inRange).map(k=>db.days[k]);
   const all=days.flatMap(steps), done=all.filter(x=>x.d).length, bad={};
   days.forEach(d=>d.night.bad.forEach(b=>{const t=b.w.trim();if(t){const k=t.toLowerCase();bad[k]??=[t,0];bad[k][1]++}}));
   const [cats,total]=spending(inRange);
-  return `<h2>7 days to ${date}</h2>${tiles({'Steps done':`${done} of ${all.length}`,'Finish rate':all.length?Math.round(done/all.length*100)+'%':'No steps','Nights completed':days.filter(d=>!missing(d).length).length+' of 7','Spent':tsh(total)})}
+  return `<h2>Week of ${from} to ${to}</h2>${tiles({'Steps done':`${done} of ${all.length}`,'Finish rate':all.length?Math.round(done/all.length*100)+'%':'No steps','Nights completed':days.filter(d=>!missing(d).length).length+' of 7','Spent':tsh(total)})}
   <h2>What keeps going badly</h2>${Object.values(bad).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`<p>${esc(t)}${n>1?` (${n} times)`:''}</p>`).join('')||'<p>Nothing recorded.</p>'}
   ${lectureOverview()}
   ${workoutWeeks()}
   ${careerProgress()}
-  <h2>Where the money went</h2>${total?tiles(Object.fromEntries(Object.entries(cats).map(([k,v])=>[esc(k),tsh(v)]))):'<p>No spending recorded.</p>'}`;
+  ${monthReports()}`;
 }
 function history(){
   const keys=Object.keys(db.days).sort().reverse();
@@ -434,7 +455,7 @@ function history(){
 }
 function month(){
   if(!$('month'))return;
-  const [cats,total]=spending(k=>k.slice(0,7)===date.slice(0,7)), b=+db.budget;
+  const [cats,total]=spending(k=>k.slice(0,7)===date.slice(0,7)), b=+budgetOf(date.slice(0,7));
   $('month').innerHTML=tiles({Spent:tsh(total),...(b?{[total>b?'Over budget':'Left this month']:tsh(Math.abs(b-total))}:{}),})+Object.entries(cats).map(([k,v])=>`<div class="bar">${esc(k)}<div><i style="width:${v/total*100}%"></i></div>${tsh(v)}</div>`).join('');
 }
 function ledger(){
@@ -479,11 +500,11 @@ function gauge(label,value,share,note,over){
   return `<div class="meter${over?' over':''}"><svg viewBox="0 0 120 74" role="img" aria-label="${label}: ${value}"><path d="${arc}"/>${share>0?`<path d="${arc}" style="stroke-dasharray:${Math.min(share,1)*len} 200"/>`:''}<text x="60" y="64">${value}</text></svg>${label}<small>${note}</small></div>`;
 }
 function meters(){
-  const s=steps(day), d=s.filter(x=>x.d).length, [,spent]=spending(k=>k.slice(0,7)===date.slice(0,7)), b=+db.budget;
-  const nights=[0,1,2,3,4,5,6].filter(n=>{const x=db.days[shift(date,-n)];return x&&!missing(x).length}).length, run=streak();
+  const s=steps(day), d=s.filter(x=>x.d).length, [,spent]=spending(k=>k.slice(0,7)===date.slice(0,7)), b=+budgetOf(date.slice(0,7));
+  const nights=[0,1,2,3,4,5,6].filter(n=>{const x=db.days[shift(mondayOf(iso(new Date())),n)];return x&&!missing(x).length}).length, run=streak();
   $('meters').innerHTML=gauge('Today’s steps',s.length?Math.round(d/s.length*100)+'%':'0%',s.length?d/s.length:0,`${d} of ${s.length} done`)+
     gauge('Month budget',b?Math.round(spent/b*100)+'%':'Not set',b?spent/b:0,b?`${tsh(spent)} spent`:'Set it under Money',b&&spent>b)+
-    gauge('Nights this week',nights+'/7',nights/7,'Last 7 days')+
+    gauge('Nights this week',nights+'/7',nights/7,'Resets every Monday')+
     gauge('Monthly streak',run,run/new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate(),`${run===1?'day':'days'} in ${new Date().toLocaleDateString('en-GB',{month:'long'})}`);
 }
 function hero(){
@@ -520,7 +541,7 @@ function render(){
 $('date').onchange=e=>{if(e.target.value){date=e.target.value;$('status').textContent='';load();render()}};
 $('view').addEventListener('input',e=>{
   const el=e.target;
-  if(el.id==='budget'){db.budget=el.value;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(x){}meters();return month()}
+  if(el.id==='budget'){(db.budgets??={})[date.slice(0,7)]=el.value;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(x){}meters();return month()}
   if(el.dataset.g){
     const k=el.dataset.g.split('.'), l=k.pop();k.reduce((o,x)=>o[x],G())[l]=el.type==='checkbox'?el.checked:el.value;persist();return goalStats();
   }
@@ -539,7 +560,7 @@ $('view').addEventListener('change',async e=>{
     const d=JSON.parse(await e.target.files[0].text());
     if(!d.days)throw 0;
     if(!confirm('Add the days from this backup? Days with the same date will be replaced.'))return;
-    Object.assign(db.days,d.days);db.budget??=d.budget;if(d.goals)db.goals=d.goals;load();save();render();
+    Object.assign(db.days,d.days);db.budget??=d.budget;db.budgets={...db.budgets,...d.budgets};if(d.goals)db.goals=d.goals;load();save();render();
   }catch(x){alert('That file is not a journal backup.')}
 });
 document.body.addEventListener('click',e=>{
